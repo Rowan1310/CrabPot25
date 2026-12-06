@@ -1,0 +1,15 @@
+{
+  "Name": "CrabPot25",
+  "Author": "Rowan1310",
+  "Version": "1.0.0",
+  "Description": "Allows one Crab Pot to produce multiple fish per harvest.",
+  "UniqueID": "Rowan1310.CrabPot25",
+  "EntryDll": "CrabPot25.dll",
+  "MinimumApiVersion": "4.0.0",
+  "Dependencies": [
+    {
+      "UniqueID": "spacechase0.GenericModConfigMenu",
+      "IsRequired": false
+    }
+  ]
+}
