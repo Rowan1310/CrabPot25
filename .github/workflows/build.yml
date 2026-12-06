@@ -1,0 +1,39 @@
+name: Build CrabPot25
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore CrabPot25/CrabPot25.csproj
+
+      - name: Build project
+        run: dotnet build CrabPot25/CrabPot25.csproj --configuration Release --no-restore -p:GamePath="${{ github.workspace }}/game-libs"
+
+      - name: Package mod
+        run: |
+          mkdir -p release/CrabPot25
+          cp CrabPot25/bin/Release/net9.0/CrabPot25.dll release/CrabPot25/
+          cp CrabPot25/manifest.json release/CrabPot25/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrabPot25-Android
+          path: release/CrabPot25/
