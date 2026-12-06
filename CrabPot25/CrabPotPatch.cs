@@ -1,103 +1,57 @@
 
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Reflection.Emit;
 using HarmonyLib;
-using StardewValley;
 using StardewModdingAPI;
+using StardewValley;
+using StardewValley.Objects;
 
 namespace CrabPot25;
 
-[HarmonyPatch(typeof(StardewValley.Objects.CrabPot), "checkForAction")]
+[HarmonyPatch(typeof(CrabPot), "checkForAction")]
 internal static class CrabPotPatch
 {
     private static Func<int>? GetAmount;
     private static IMonitor? Monitor;
 
-    public static void Configure(Func<int> getAmount, IMonitor monitor)
+    public static void Configure(
+        Func<int> getAmount,
+        IMonitor monitor)
     {
         GetAmount = getAmount;
         Monitor = monitor;
     }
 
-    private static IEnumerable<CodeInstruction> Transpiler(
-        IEnumerable<CodeInstruction> instructions)
+    private static void Prefix(CrabPot __instance)
     {
-        var codes = instructions.ToList();
-        int patched = 0;
-
-        for (int i = 0; i < codes.Count; i++)
+        try
         {
-            var instruction = codes[i];
+            // Pastikan Crab Pot siap dipanen.
+            if (!__instance.readyForHarvest.Value)
+                return;
 
-            if ((instruction.opcode == OpCodes.Call ||
-                 instruction.opcode == OpCodes.Callvirt) &&
-                instruction.operand is MethodInfo method &&
-                method.Name == "set_Stack" &&
-                method.DeclaringType != null &&
-                typeof(Item).IsAssignableFrom(method.DeclaringType))
-            {
-                codes.Insert(i, new CodeInstruction(
-                    OpCodes.Call,
-                    AccessTools.Method(
-                        typeof(CrabPotPatch),
-                        nameof(AdjustStack)
-                    )
-                ));
+            Item? output = __instance.heldObject.Value;
 
-                i++;
-                patched++;
-                continue;
-            }
+            if (output == null)
+                return;
 
-            if (instruction.opcode == OpCodes.Stfld &&
-                instruction.operand is FieldInfo field &&
-                field.Name.Contains("Stack", StringComparison.Ordinal) &&
-                field.DeclaringType != null &&
-                typeof(Item).IsAssignableFrom(field.DeclaringType))
-            {
-                codes.Insert(i, new CodeInstruction(
-                    OpCodes.Call,
-                    AccessTools.Method(
-                        typeof(CrabPotPatch),
-                        nameof(AdjustStack)
-                    )
-                ));
+            // Hanya mengubah hasil kategori ikan.
+            if (output.Category != -4)
+                return;
 
-                i++;
-                patched++;
-            }
+            int amount = Math.Clamp(
+                GetAmount?.Invoke() ?? 25,
+                1,
+                999
+            );
+
+            output.Stack = amount;
         }
-
-        if (patched == 0)
+        catch (Exception ex)
         {
             Monitor?.Log(
-                "Could not find Item.Stack assignment in CrabPot.checkForAction.",
+                $"Failed to adjust Crab Pot output: {ex}",
                 LogLevel.Error
             );
         }
-        else
-        {
-            Monitor?.Log(
-                $"Patched {patched} Crab Pot stack assignment(s).",
-                LogLevel.Info
-            );
-        }
-
-        return codes;
-    }
-
-    private static int AdjustStack(Item item, int vanillaAmount)
-    {
-        if (item == null || item.Category != -4)
-            return vanillaAmount;
-
-        return Math.Clamp(
-            GetAmount?.Invoke() ?? 25,
-            1,
-            999
-        );
     }
 }
