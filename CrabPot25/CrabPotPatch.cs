@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using StardewValley;
+using StardewModdingAPI;
 
 namespace CrabPot25;
 
@@ -93,6 +94,10 @@ internal static class CrabPotPatch
         if (item == null || item.Category != -4)
             return vanillaAmount;
 
-        return Math.Clamp(GetAmount?.Invoke() ?? 25, 1, 999);
+        return Math.Clamp(
+            GetAmount?.Invoke() ?? 25,
+            1,
+            999
+        );
     }
 }
