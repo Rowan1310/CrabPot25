@@ -1,26 +1,32 @@
 
+using HarmonyLib;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
-using HarmonyLib;
 
 namespace CrabPot25;
 
 public class ModEntry : Mod
 {
     private ModConfig Config = new();
+    private Harmony? HarmonyInstance;
 
     public override void Entry(IModHelper helper)
     {
         Config = helper.ReadConfig<ModConfig>();
 
-        var harmony = new Harmony(ModManifest.UniqueID);
+        HarmonyInstance = new Harmony(ModManifest.UniqueID);
 
         CrabPotPatch.Configure(
             () => Config.ItemsPerHarvest,
             Monitor
         );
 
-        harmony.PatchAll();
+        DgfCompatibilityPatch.Configure(
+            () => Config.ItemsPerHarvest,
+            Monitor
+        );
+
+        HarmonyInstance.PatchAll();
 
         helper.Events.GameLoop.GameLaunched += OnGameLaunched;
 
@@ -34,6 +40,14 @@ public class ModEntry : Mod
         object? sender,
         GameLaunchedEventArgs e)
     {
+        if (HarmonyInstance != null)
+        {
+            DgfCompatibilityPatch.Apply(
+                HarmonyInstance,
+                Helper
+            );
+        }
+
         ConfigMenu.TryRegister(
             Helper,
             ModManifest,
