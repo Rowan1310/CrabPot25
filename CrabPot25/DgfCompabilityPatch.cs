@@ -1,13 +1,18 @@
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
-using StardewModdingAPI;
 using StardewValley;
+using StardewValley.Objects;
+using StardewModdingAPI;
 
 namespace CrabPot25;
 
-internal static class DgfCompatibilityPatch
+[HarmonyPatch(typeof(CrabPot), "checkForAction")]
+internal static class CrabPotPatch
 {
     private static Func<int>? GetAmount;
     private static IMonitor? Monitor;
@@ -18,84 +23,80 @@ internal static class DgfCompatibilityPatch
         Monitor = monitor;
     }
 
-    public static void Apply(Harmony harmony, IModHelper helper)
+    private static IEnumerable<CodeInstruction> Transpiler(
+        IEnumerable<CodeInstruction> instructions)
     {
-        const string dgfId = "Rafia.DeluxeGrabberFix";
+        var codes = instructions.ToList();
+        int patched = 0;
 
-        if (!helper.ModRegistry.IsLoaded(dgfId))
+        for (int i = 0; i < codes.Count; i++)
         {
-            Monitor?.Log(
-                "Deluxe Grabber Fix not detected. Manual harvesting patch remains active.",
-                LogLevel.Info
-            );
-            return;
-        }
+            var instruction = codes[i];
 
-        try
-        {
-            Type? grabberType = AccessTools.TypeByName(
-                "DeluxeGrabberFix.Grabbers.MachineGrabber"
-            );
-
-            if (grabberType == null)
+            if ((instruction.opcode == OpCodes.Call
+                || instruction.opcode == OpCodes.Callvirt)
+                && instruction.operand is MethodInfo method
+                && method.Name == "set_Stack"
+                && method.DeclaringType != null
+                && typeof(Item).IsAssignableFrom(method.DeclaringType))
             {
-                Monitor?.Log(
-                    "DGF MachineGrabber type was not found.",
-                    LogLevel.Warn
-                );
-                return;
+                codes.Insert(i, new CodeInstruction(
+                    OpCodes.Call,
+                    AccessTools.Method(
+                        typeof(CrabPotPatch),
+                        nameof(AdjustStack)
+                    )
+                ));
+
+                i++;
+                patched++;
+                continue;
             }
 
-            MethodInfo? target = AccessTools.Method(
-                grabberType,
-                "GrabCrabPot"
-            );
-
-            if (target == null)
+            if (instruction.opcode == OpCodes.Stfld
+                && instruction.operand is FieldInfo field
+                && field.Name.Contains("Stack", StringComparison.Ordinal)
+                && field.DeclaringType != null
+                && typeof(Item).IsAssignableFrom(field.DeclaringType))
             {
-                Monitor?.Log(
-                    "DGF GrabCrabPot method was not found. Compatibility patch skipped.",
-                    LogLevel.Warn
-                );
-                return;
+                codes.Insert(i, new CodeInstruction(
+                    OpCodes.Call,
+                    AccessTools.Method(
+                        typeof(CrabPotPatch),
+                        nameof(AdjustStack)
+                    )
+                ));
+
+                i++;
+                patched++;
             }
-
-            MethodInfo? prefix = AccessTools.Method(
-                typeof(DgfCompatibilityPatch),
-                nameof(Prefix)
-            );
-
-            harmony.Patch(
-                target,
-                prefix: new HarmonyMethod(prefix)
-            );
-
-            Monitor?.Log(
-                "Deluxe Grabber Fix compatibility patch applied.",
-                LogLevel.Info
-            );
         }
-        catch (Exception ex)
+
+        if (patched == 0)
         {
             Monitor?.Log(
-                $"Failed to apply DGF compatibility patch: {ex}",
+                "Could not find Item.Stack assignment in CrabPot.checkForAction. Patch was not applied.",
                 LogLevel.Error
             );
         }
+        else
+        {
+            Monitor?.Log(
+                $"Patched {patched} Crab Pot stack assignment(s).",
+                LogLevel.Info
+            );
+        }
+
+        return codes;
     }
 
-    private static void Prefix(StardewValley.Object obj)
+    private static int AdjustStack(Item item, int vanillaAmount)
     {
-        if (obj == null)
-            return;
-
-        var output = obj.heldObject.Value;
-
-        if (output == null || output.Category != -4)
-            return;
+        if (item == null || item.Category != -4)
+            return vanillaAmount;
 
         int amount = GetAmount?.Invoke() ?? 25;
 
-        output.Stack = Math.Clamp(amount, 1, 999);
+        return Math.Clamp(amount, 1, 999);
     }
 }
