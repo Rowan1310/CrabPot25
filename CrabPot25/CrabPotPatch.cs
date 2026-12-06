@@ -6,11 +6,10 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using StardewValley;
-using StardewModdingAPI;
 
 namespace CrabPot25;
 
-[HarmonyPatch(typeof(CrabPot), "checkForAction")]
+[HarmonyPatch(typeof(StardewValley.Objects.CrabPot), "checkForAction")]
 internal static class CrabPotPatch
 {
     private static Func<int>? GetAmount;
@@ -32,12 +31,12 @@ internal static class CrabPotPatch
         {
             var instruction = codes[i];
 
-            if ((instruction.opcode == OpCodes.Call
-                || instruction.opcode == OpCodes.Callvirt)
-                && instruction.operand is MethodInfo method
-                && method.Name == "set_Stack"
-                && method.DeclaringType != null
-                && typeof(Item).IsAssignableFrom(method.DeclaringType))
+            if ((instruction.opcode == OpCodes.Call ||
+                 instruction.opcode == OpCodes.Callvirt) &&
+                instruction.operand is MethodInfo method &&
+                method.Name == "set_Stack" &&
+                method.DeclaringType != null &&
+                typeof(Item).IsAssignableFrom(method.DeclaringType))
             {
                 codes.Insert(i, new CodeInstruction(
                     OpCodes.Call,
@@ -52,11 +51,11 @@ internal static class CrabPotPatch
                 continue;
             }
 
-            if (instruction.opcode == OpCodes.Stfld
-                && instruction.operand is FieldInfo field
-                && field.Name.Contains("Stack", StringComparison.Ordinal)
-                && field.DeclaringType != null
-                && typeof(Item).IsAssignableFrom(field.DeclaringType))
+            if (instruction.opcode == OpCodes.Stfld &&
+                instruction.operand is FieldInfo field &&
+                field.Name.Contains("Stack", StringComparison.Ordinal) &&
+                field.DeclaringType != null &&
+                typeof(Item).IsAssignableFrom(field.DeclaringType))
             {
                 codes.Insert(i, new CodeInstruction(
                     OpCodes.Call,
@@ -74,7 +73,7 @@ internal static class CrabPotPatch
         if (patched == 0)
         {
             Monitor?.Log(
-                "Could not find Item.Stack assignment in CrabPot.checkForAction. Patch was not applied.",
+                "Could not find Item.Stack assignment in CrabPot.checkForAction.",
                 LogLevel.Error
             );
         }
@@ -94,8 +93,6 @@ internal static class CrabPotPatch
         if (item == null || item.Category != -4)
             return vanillaAmount;
 
-        int amount = GetAmount?.Invoke() ?? 25;
-
-        return Math.Clamp(amount, 1, 999);
+        return Math.Clamp(GetAmount?.Invoke() ?? 25, 1, 999);
     }
 }
