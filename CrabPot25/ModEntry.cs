@@ -1,3 +1,4 @@
+
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using HarmonyLib;
@@ -14,7 +15,10 @@ public class ModEntry : Mod
 
         var harmony = new Harmony(ModManifest.UniqueID);
 
-        CrabPotPatch.Configure(() => Config.ItemsPerHarvest);
+        CrabPotPatch.Configure(
+            () => Config.ItemsPerHarvest,
+            Monitor
+        );
 
         harmony.PatchAll();
 
